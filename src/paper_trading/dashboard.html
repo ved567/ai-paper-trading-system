@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Paper Trading System</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f6f7f4; color: #172923; font: 1rem/1.55 system-ui, sans-serif; }
+  main { width: min(72rem, 92vw); margin: 3rem auto; }
+  header { background: #17372f; color: #fff; padding: clamp(1.5rem, 5vw, 3.5rem); border-radius: 1rem; }
+  h1 { font-size: clamp(2rem, 6vw, 3.5rem); letter-spacing: -.04em; line-height: 1.05; margin: 0; }
+  h2 { margin-top: 2rem; }
+  a { color: inherit; text-underline-offset: .18em; }
+  .agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
+  .agent, .table { background: #fff; border: 1px solid #dbe1da; border-radius: .75rem; padding: 1rem; }
+  .agent h3 { margin: 0; font-size: 1rem; }
+  .agent p { margin: .25rem 0 0; color: #3c554d; }
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 30rem; }
+  th, td { text-align: left; padding: .6rem; border-bottom: 1px solid #dbe1da; }
+  td:last-child { min-width: 12rem; }
+</style>
+<main>
+  <header>
+    <h1>AI Paper Trading System</h1>
+    <p>Five trading mandates share one portfolio. Every proposal passes deterministic risk checks before a simulated fill.</p>
+    <a href="/docs">Explore the dashboard API</a>
+  </header>
+  <p id="status" role="status">Loading the portfolio…</p>
+  <h2>Portfolio allocation</h2>
+  <div class="agents" id="agents"></div>
+  <h2>Decision log</h2>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Symbol</th><th scope="col">Side</th><th scope="col">Verdict</th><th scope="col">Rationale or rejection reason</th></tr></thead>
+      <tbody id="decisions"></tbody>
+    </table>
+  </div>
+</main>
+<script>
+  const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  const percent = new Intl.NumberFormat("en-US", { style: "percent" });
+  const status = document.querySelector("#status");
+  async function load(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error("Request failed");
+    return response.json();
+  }
+  function element(tag, value) {
+    const result = document.createElement(tag);
+    result.textContent = value;
+    return result;
+  }
+  async function refresh() {
+    try {
+      const [branches, decisions] = await Promise.all([load("/branches"), load("/decisions")]);
+      const cards = branches.map(branch => {
+        const card = document.createElement("article");
+        card.className = "agent";
+        card.append(element("h3", branch.name), element("p", percent.format(branch.weight) + " allocation"),
+          element("p", currency.format(branch.nav) + " equity"), element("p", branch.enabled ? "Active" : "Paused"));
+        return card;
+      });
+      document.querySelector("#agents").replaceChildren(...cards);
+      const rows = decisions.map(({ proposal, verdict, reasons }) => {
+        const row = document.createElement("tr");
+        row.append(...[proposal.symbol, proposal.side, verdict, reasons.join(", ") || proposal.thesis]
+          .map(value => element("td", value)));
+        return row;
+      });
+      document.querySelector("#decisions").replaceChildren(...rows);
+      status.textContent = decisions.length ? "" : "No decisions yet. Start an agent run from the API.";
+    } catch {
+      status.textContent = "Could not load trading data. Check the local server and reload.";
+    }
+  }
+  refresh();
+  setInterval(refresh, 30000);
+</script>
+</html>
